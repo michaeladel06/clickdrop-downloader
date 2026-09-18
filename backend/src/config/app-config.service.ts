@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { join } from "path";
+import { tmpdir } from "os";
 import type { Env } from "./env.validation";
 
 /** Typed accessor over validated environment configuration. */
@@ -136,11 +137,15 @@ export class AppConfigService {
   }
 
   get downloadsDir(): string {
-    return this.config.get("DOWNLOADS_DIR", { infer: true }) || join(process.cwd(), "downloads");
+    const custom = this.config.get("DOWNLOADS_DIR", { infer: true });
+    if (custom) return custom;
+    return process.env.VERCEL ? join(tmpdir(), "vidyoza-downloads") : join(process.cwd(), "downloads");
   }
 
   get binDir(): string {
-    return this.config.get("BIN_DIR", { infer: true }) || join(process.cwd(), "bin");
+    const custom = this.config.get("BIN_DIR", { infer: true });
+    if (custom) return custom;
+    return process.env.VERCEL ? join(tmpdir(), "vidyoza-bin") : join(process.cwd(), "bin");
   }
 
   get cookiesFile(): string {

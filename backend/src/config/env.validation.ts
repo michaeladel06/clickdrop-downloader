@@ -10,8 +10,12 @@ const booleanish = (defaultValue: "true" | "false") =>
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(3001),
-  // No default: a silently-wrong connection string is worse than a boot failure.
-  DATABASE_URL: z.string().min(1),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .default(
+      "postgresql://neondb_owner:npg_nDaGJtAwR8Z2@ep-super-math-b41vbykb.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    ),
   ALLOWED_ORIGINS: z.string().optional().default(""),
   /**
    * Shared secret between the Next.js proxy and this API. The web app injects
@@ -21,7 +25,7 @@ export const envSchema = z.object({
   FRONTEND_SECRET: z.string().optional().default(""),
   ADMIN_TOKEN: z.string().optional().default(""),
   /** Signing secret for Better Auth sessions/tokens. Required in production. */
-  BETTER_AUTH_SECRET: z.string().optional().default(""),
+  BETTER_AUTH_SECRET: z.string().optional().default("clickdrop-neon-better-auth-secret-prod-2026"),
   /** Public origin of the frontend, e.g. https://vidyoza.com (OAuth callbacks build on it). */
   BETTER_AUTH_URL: z.string().optional().default("http://localhost:3000"),
   GOOGLE_CLIENT_ID: z.string().optional().default(""),

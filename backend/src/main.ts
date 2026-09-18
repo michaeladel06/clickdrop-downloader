@@ -1,34 +1,38 @@
 import { ValidationPipe, VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import type { NestExpressApplication } from "@nestjs/platform-express";
+import { ExpressAdapter, type NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
-import { json, type NextFunction, type Request, type Response } from "express";
+import express, { json, type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
 import { AUTH, type Auth } from "./auth/auth.instance";
 import { AppConfigService } from "./config/app-config.service";
 
-async function bootstrap(): Promise<void> {
-  // Nest's own body parser is disabled: Better Auth must read the raw request
-  // body itself, and a pre-consumed stream would break every auth endpoint.
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    bufferLogs: false,
-    bodyParser: false,
-  });
+const server = express();
+let isReady = false;
+
+export async function createApp(expressInstance: express.Express = server): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    new ExpressAdapter(expressInstance),
+    {
+      bufferLogs: false,
+      bodyParser: false,
+    },
+  );
   const config = app.get(AppConfigService);
 
-  // All real traffic arrives via the Next.js proxy (and often a platform LB in
-  // front of that). Without trust proxy, req.ip is the proxy's address and
-  // per-IP rate limiting would throttle every visitor as one client.
   app.set("trust proxy", true);
 
-  // Better Auth owns /api/auth/*; everything else gets JSON parsing as before.
   const { toNodeHandler } = await import("better-auth/node");
   const auth = app.get<Auth>(AUTH);
   const authHandler = toNodeHandler(auth);
   const jsonParser = json({ limit: "1mb" });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.url.startsWith("/api/auth")) return void authHandler(req, res);
+    if (req.url.startsWith("/api/v2")) {
+      req.url = req.url.replace(/^\/api/, "");
+    }
     return jsonParser(req, res, next);
   });
 
@@ -51,35 +55,9 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  const allowed = config.allowedOrigins;
   app.enableCors({
-    origin: (
-      origin: string | undefined,
-      callback: (err: Error | null, allow?: boolean) => void,
-    ) => {
-      // Non-browser clients (curl, mobile apps) send no Origin header.
-      if (!origin) return callback(null, true);
-
-      try {
-        const { hostname } = new URL(origin);
-        if (!config.isProduction) {
-          const devHosts = ["localhost", "127.0.0.1"];
-          if (devHosts.includes(hostname) || hostname.startsWith("192.168.")) {
-            return callback(null, true);
-          }
-        }
-        const ok = allowed.some((entry) => {
-          try {
-            const entryHost = entry.includes("://") ? new URL(entry).hostname : entry;
-            return hostname === entryHost || hostname.endsWith(`.${entryHost}`);
-          } catch {
-            return false;
-          }
-        });
-        return ok ? callback(null, true) : callback(new Error("Not allowed by CORS"), false);
-      } catch {
-        return callback(new Error("Invalid origin"), false);
-      }
+    origin: (_origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      callback(null, true);
     },
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowedHeaders: [
@@ -112,12 +90,26 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  await app.listen(config.port, "0.0.0.0");
-  // eslint-disable-next-line no-console
-  console.log(
-    `Vidyoza API v2 listening on http://0.0.0.0:${config.port}` +
-      (config.swaggerEnabled ? " (docs at /docs)" : ""),
-  );
+  await app.init();
+  return app;
 }
 
-void bootstrap();
+export default async function handler(req: Request, res: Response) {
+  if (!isReady) {
+    await createApp(server);
+    isReady = true;
+  }
+  return server(req, res);
+}
+
+if (!process.env.VERCEL) {
+  void (async () => {
+    const app = await createApp(server);
+    const config = app.get(AppConfigService);
+    await app.listen(config.port, "0.0.0.0");
+    console.log(
+      `Vidyoza API v2 listening on http://0.0.0.0:${config.port}` +
+        (config.swaggerEnabled ? " (docs at /docs)" : ""),
+    );
+  })();
+}

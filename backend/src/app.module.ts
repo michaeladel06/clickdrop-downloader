@@ -8,6 +8,7 @@ import { CleanupModule } from "./cleanup/cleanup.module";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { LoggingInterceptor } from "./common/interceptors/logging.interceptor";
 import { requestIdMiddleware } from "./common/middleware/request-id.middleware";
+import { AppController } from "./app.controller";
 import { AppConfigModule } from "./config/config.module";
 import { AppConfigService } from "./config/app-config.service";
 import { DownloadsModule } from "./downloads/downloads.module";
@@ -19,6 +20,7 @@ import { MediaModule } from "./media/media.module";
 import { PrismaModule } from "./prisma/prisma.module";
 
 @Module({
+  controllers: [AppController],
   imports: [
     AppConfigModule,
     PrismaModule,
