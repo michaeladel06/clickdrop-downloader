@@ -37,6 +37,21 @@ export async function createApp(expressInstance: express.Express = server): Prom
   });
 
   app.enableShutdownHooks();
+
+  // Helmet calls res.removeHeader() which internally does Object.keys(res[kOutHeaders]).
+  // On Vercel's serverless response wrapper kOutHeaders starts as null, causing a crash.
+  // Patching it to an empty object before helmet runs is the minimal safe fix.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const r = res as unknown as Record<string, unknown>;
+    const kOutHeaders = Object.getOwnPropertySymbols(res).find(
+      (s) => s.toString() === "Symbol(kOutHeaders)",
+    );
+    if (kOutHeaders && r[kOutHeaders as unknown as string] === null) {
+      r[kOutHeaders as unknown as string] = Object.create(null);
+    }
+    next();
+  });
+
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },
