@@ -19,8 +19,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   async onModuleInit(): Promise<void> {
-    await this.$connect();
-    this.logger.log("Database connected");
+    // Connect in the background so Neon's scale-to-zero wakeup (3-8 s) does
+    // not block NestJS module initialisation and hit Vercel's cold-start
+    // timeout. The first real query will await the connection automatically.
+    this.$connect()
+      .then(() => this.logger.log("Database connected"))
+      .catch((err: Error) => this.logger.error(`Database connection failed: ${err.message}`));
   }
 
   async onModuleDestroy(): Promise<void> {
